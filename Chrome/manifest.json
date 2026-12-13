@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Save to Input Index",
+  "version": "1.0.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArLHF+zBmcLjbs36noJt6tWyzujAdAVetr39ZpzIZNPFlf9NPW6r0Ili6Ww7BGqRLFZvVT+UwVN54qr5IX5+p3Gh7b4oJpCXT1B83JTX+jFinLMQsru99Y1an+E7d4xcFvc6RtYo3VgqhgBJwLPevGg4Tq4QpVpKtqrqnRvAvbT+gp0fcbXNRDycz07J5RkyxJMW7oYH3wS4Q9YGlq6LUMwYM2eKsKRNjykHyLjAmvxRfzL+Da5EqP6YWd9arTrZMbN4JZbu+ubzP254zT2KVEjY+EWa3Q49pvbK4ljFvzHHoBMOIICG6F4am1FH3J7Brn5yX7kpVLTA6myYY64gYXQIDAQAB",
+  "permissions": [
+    "activeTab",
+    "contextMenus",
+    "nativeMessaging",
+    "scripting"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "description": "Collect selected images and videos from the current tab in Input Index for Mac. Requires the companion app and Chrome bridge."
+}
