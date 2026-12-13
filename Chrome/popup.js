@@ -166,7 +166,7 @@ async function scan(){
    const r=await chrome.runtime.sendNativeMessage('app.inputindex.chrome',{page:tab.url,items:selected().map(item=>item.target?{preview:item.target,detail:'',variants:[]}:item)})
    if(!r.ok)throw Error(r.error)
    $('p').textContent='Sent to Input Index. Check the library for results.'
-  }catch(e){sent=false;update();$('p').textContent=/native messaging|native host|native application/i.test(e.message)?'Run Setup.command from the Input Index Mac download, then reopen this popup.':e.message}
+  }catch(e){sent=false;update();$('p').textContent=/native messaging|native host|native application/i.test(e.message)?'In Input Index, open settings → Connect Chrome extension, then reopen this popup.':e.message}
  }
 }
-scan().catch(e=>{$('p').textContent=/native messaging|native host|native application/i.test(e.message)?'Run Setup.command from the Input Index Mac download, then reopen this popup.':e.message;$('#send').textContent='Open a web page to scan'})
+scan().catch(e=>{$('p').textContent=/native messaging|native host|native application/i.test(e.message)?'In Input Index, open settings → Connect Chrome extension, then reopen this popup.':e.message;$('#send').textContent='Open a web page to scan'})

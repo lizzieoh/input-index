@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .build
 for file in Chrome/*.js Resources/*.js Figma/*.js; do node --check "$file"; done
-bash -n Setup.command
+bash -n packaging/package.sh
 bash -n build.sh
 python3 -B test/save_destination.py
 python3 - <<'PY'

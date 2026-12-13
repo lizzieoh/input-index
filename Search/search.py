@@ -1,6 +1,6 @@
 import sys,sqlite3,json
 from pathlib import Path
-here=Path.home()/'Library/Application Support/Input Index/Models'
+here=Path(__file__).resolve().parent/'Models'
 import numpy as np
 import onnxruntime as ort
 ort.disable_telemetry_events()

@@ -125,7 +125,7 @@ class Library:ObservableObject {
   }
  }
  func save(_ urls:[String],_ ref:String="",_ metadata:String="{}"){
-  guard Runtime.ready else{status="Run Setup.command before importing";return}
+  guard Runtime.ready else{status="Reinstall Input Index to restore import tools";return}
   for link in NSOrderedSet(array:urls).array as! [String] {
    let destination=savePath
    jobs+=1
@@ -407,6 +407,11 @@ struct Home:View {
    if !lib.savePath.isEmpty{Button(Cloud.enabled ? "Reset to Dropbox":"Reset to Pictures"){lib.savePath=""}}
    Divider()
    Button("Select all"){selectAll();panel=""}
+   Button("Add browser bookmark…"){Runtime.bookmark()}
+   Button("Connect Chrome extension"){
+    do{try Runtime.connect();panel="";feedback("Chrome bridge connected")}
+    catch{lib.errors.append(error.localizedDescription);log=true}
+   }
    Button("Reset thumbnail size and gutter"){thumbnailHeight=205;gutter=2}
    Divider()
    if Cloud.enabled{
@@ -559,7 +564,8 @@ struct Home:View {
     Spacer()
     if lib.clips.isEmpty {
      Text("Start a collection").font(.system(size:20,weight:.semibold))
-     Text("Paste a link above or save a selection from Chrome.").foregroundStyle(.secondary)
+     Text("Paste a link above or send a page from your browser.").foregroundStyle(.secondary)
+     Button("Add browser bookmark…"){Runtime.bookmark()}.buttonStyle(.link)
      Button("Choose save folder…"){lib.chooseFolder()}.buttonStyle(.link).help(lib.destinationURL.path)
      Text(lib.destinationURL.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
     }else{Text(visual.busy ? "Searching visuals…":"No matches").foregroundStyle(.secondary)}
@@ -595,7 +601,7 @@ struct Home:View {
  private func library(_ available:CGFloat)->some View{
   VStack(spacing:0){
    controls(available)
-   if !Runtime.ready { Text("Run Setup.command beside Input Index.app to enable imports. Pending Chrome saves will wait.").font(.callout).padding(8) }
+   if !Runtime.ready { Text("Import tools missing. Reinstall Input Index from the Mac download.").font(.callout).padding(8) }
   if panel=="import" || section=="Browser" || lib.clips.isEmpty{
     HStack{
      TextField("Paste image, video or page links",text:$address).textFieldStyle(.roundedBorder).onSubmit{browse()}
@@ -647,6 +653,15 @@ struct Home:View {
   if sidebar{rail}
   workspace
  }.frame(minWidth:760,minHeight:470).background(Color(nsColor:.textBackgroundColor))
+ .onOpenURL{incoming in
+  guard incoming.scheme=="inputindex",incoming.host=="collect",
+        let raw=URLComponents(url:incoming,resolvingAgainstBaseURL:false)?.queryItems?.first(where:{$0.name=="url"})?.value,
+        raw.count<16384,!raw.contains(where:{$0.isWhitespace}),let url=URL(string:raw),
+        ["http","https"].contains(url.scheme?.lowercased() ?? ""),url.host != nil,url.user==nil,url.password==nil else{return}
+  address=url.absoluteString
+  if section != "Browser"{panel="import"}
+  NSApp.activate(ignoringOtherApps:true)
+ }
  .onChange(of:section){_,_ in clear();hovered=nil;panel=""}
  .onChange(of:query){_,q in clear();visual.find(SearchIntent.parse(q).0)}
  .onChange(of:lib.clips.map(\.id)){old,new in

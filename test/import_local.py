@@ -2,7 +2,7 @@
 import http.server, json, os, pathlib, subprocess, sys, tempfile, threading
 from pathlib import Path
 image = Path("Chrome/icon128.png").read_bytes()
-script = Path("Resources/save.py").resolve()
+script = Path(sys.argv[1] if len(sys.argv)>1 else "Resources/save.py").resolve()
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)

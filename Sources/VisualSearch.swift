@@ -21,7 +21,7 @@ final class VisualSearch:ObservableObject {
   defer{try? handle.close()}
   task.executableURL=Runtime.python
   let script=Bundle.main.resourceURL!.appendingPathComponent("search.py")
-  task.arguments=["-B",script.path]+args
+  task.arguments=["-I","-B",script.path]+args
   task.standardOutput=handle
   task.standardError=FileHandle.nullDevice
   try task.run()

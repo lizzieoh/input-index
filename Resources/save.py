@@ -2,7 +2,8 @@ import os, sys, subprocess as sp, tempfile, pathlib, hashlib, shutil, json, urll
 from urllib.parse import urlsplit,unquote
 Path=pathlib.Path
 root=Path.cwd()
-os.environ['PATH']='/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:'+str(Path.home()/'.local/node/bin')
+tools=Path(__file__).resolve().parent/'Runtime/bin'
+if tools.is_dir(): os.environ['PATH']=str(tools)+':/usr/bin:/bin'
 os.environ.pop('PYTHONPATH',None)
 os.environ['PYTHONDONTWRITEBYTECODE']='1'
 def run(args):

@@ -8,7 +8,7 @@ enum Segment {
   let name=String(source.deletingPathExtension().lastPathComponent.prefix(42))
   let output=dir.appendingPathComponent("\(name)-\(Int(start*1000))-\(Int(end*1000))-\(UUID().uuidString.prefix(6)).mp4")
   let p=Process()
-  p.executableURL=URL(fileURLWithPath:"/opt/homebrew/bin/ffmpeg")
+  p.executableURL=Runtime.ffmpeg
   p.arguments=["-nostdin","-v","error","-ss",String(start),"-i",source.path,"-t",String(end-start),"-map","0:v:0","-map","0:a:0?","-vf","pad=ceil(iw/2)*2:ceil(ih/2)*2","-pix_fmt","yuv420p","-c:v","libx264","-preset","veryfast","-crf","17","-c:a","aac","-b:a","192k","-movflags","+faststart","-abort_on","empty_output",output.path]
   p.standardError=FileHandle.nullDevice
   try p.run();p.waitUntilExit()

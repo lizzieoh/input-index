@@ -45,7 +45,7 @@ class Handler(BaseHTTPRequestHandler):
                 video=c['video']
                 poster=video and (f.stat().st_size>50000000 or f.suffix.lower() not in ['.mov','.mp4','.webm'])
                 if poster:f=root/'.thumbs'/(id+'.jpg')
-                data=f.read_bytes() if video or (f.suffix in ('.png','.jpg','.gif') and f.stat().st_size<18000000) else subprocess.check_output(['/opt/homebrew/bin/ffmpeg','-loglevel','error','-i',str(f),'-frames:v','1','-vf','scale=3000:3000:force_original_aspect_ratio=decrease','-f','image2pipe','-vcodec','png','-'])
+                data=f.read_bytes() if video or (f.suffix in ('.png','.jpg','.gif') and f.stat().st_size<18000000) else subprocess.check_output([str(Path(__file__).parent/'Runtime/bin/ffmpeg'),'-loglevel','error','-i',str(f),'-frames:v','1','-vf','scale=3000:3000:force_original_aspect_ratio=decrease','-f','image2pipe','-vcodec','png','-'])
                 enc=lambda b:base64.b64encode(b).decode()
                 return self.send(dict(id=id,title=c['name'],tags=c['tags']+' '+', '.join((c.get('analysis') or {}).get('words',[])),video=video and not poster,poster=poster,bytes=enc(data),fallback=enc((root/'.thumbs'/(id+'.jpg')).read_bytes()) if video else ''))
             if self.path.startswith('/ack/'):
