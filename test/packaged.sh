@@ -1,7 +1,7 @@
 #!/bin/bash
 set -eu
 export PATH=/usr/bin:/bin
-r="$PWD/.build/relocated/Input Index.app/Contents/Resources"
+r="${1:-$PWD/.build/relocated/Input Index.app/Contents/Resources}"
 b="$r/Runtime/bin"
 fixture=$(mktemp -d)
 "$b/python3.12" -I -B test/import_local.py "$r/save.py"
@@ -15,3 +15,5 @@ echo '[{"id":"sample"}]' > "$d/.library.json"
 HOME="$fixture" "$b/python3.12" -I -B "$r/search.py" index
 test "$(sqlite3 "$fixture/Library/Caches/Input Index/clip-b32-v1.sqlite" 'select count(*) from vectors')" = 1
 HOME="$fixture" "$b/python3.12" -I -B "$r/search.py" query 'abstract pastel'
+"$b/python3.12" -I -B test/workflow.py "$r"
+"$b/python3.12" -I -B test/search_worker.py "$r"

@@ -20,6 +20,14 @@ data=subprocess.check_output([sys.executable,"-I","-B","Resources/bridge.py"],in
 assert json.loads(data[4:])=={'error':'No media selected'}
 print("Manifest, ID and native messaging response verified")
 PY
-swiftc -module-cache-path "$PWD/.build/cache" Sources/Cloud.swift Sources/Removal.swift test/BatchCheck.swift -o .build/batch
+for check in test/{link-scan,lazy-scan,video-scan,figma-check}.js; do node "$check"; done
+swiftc -whole-module-optimization -module-cache-path "$PWD/.build/cache" Sources/{Analyze,Catalog,Cloud,Removal,FigmaQueue,ImportPacket}.swift test/BatchCheck.swift -o .build/batch
 .build/batch
+swiftc -whole-module-optimization -module-cache-path "$PWD/.build/cache" Sources/{ReferenceBoard,BoardTransform}.swift test/BoardCheck.swift -o .build/boards
+.build/boards
+swiftc -whole-module-optimization -module-cache-path "$PWD/.build/cache" Sources/CanvasExport.swift test/CanvasExportCheck.swift -o .build/exports
+.build/exports
 python3 -B test/import_local.py
+if [[ -x .build/tools/cpython-3.12.16-macos-aarch64-none/bin/python3.12 ]]; then
+ .build/tools/cpython-3.12.16-macos-aarch64-none/bin/python3.12 -I -B test/workflow.py
+fi

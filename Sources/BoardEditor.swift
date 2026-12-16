@@ -290,7 +290,7 @@ private final class BoardSurface: NSView {
             item("Rotate Right 90°",#selector(rotateRight))
             if group.contains(where:{ $0.rotation != 0 }) { item("Reset Rotation",#selector(resetRotation)) }
             menu.addItem(.separator())
-            item("Copy selection",#selector(copySelection))
+            item("Copy selection as PNG",#selector(copySelection))
             item("Copy original files",#selector(copyOriginals))
             menu.addItem(.separator())
             item("Bring to front",#selector(raiseSelection))

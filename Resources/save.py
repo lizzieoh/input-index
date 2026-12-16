@@ -12,13 +12,21 @@ def run(args):
     return p.stdout
 import runpy
 resolve=runpy.run_path(str(Path(__file__).resolve().with_name('original.py')))['resolve']
-def save(url,ref,metadata="{}"):
-    if urlsplit(url).scheme not in ('http','https'): raise ValueError('Use an http or https link')
+def save(url,ref,metadata="{}",mode=""):
+    local=mode=="--local"
+    if not local and urlsplit(url).scheme not in ('http','https'): raise ValueError('Use an http or https link')
     with tempfile.TemporaryDirectory(dir=root) as d:
         tmp=Path(d)
         headers={'User-Agent':'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15'}
         if ref: headers['Referer']=ref
-        url,ref=resolve(url,ref,json.loads(metadata),tmp,headers)
+        if local:
+            source=Path(url)
+            if not source.is_absolute() or not source.is_file():raise ValueError("Source file unavailable")
+            shutil.copyfile(source,tmp/'asset')
+            url=source.as_uri()
+            ref=""
+        else:
+            url,ref=resolve(url,ref,json.loads(metadata),tmp,headers)
         if ref: headers['Referer']=ref
         ext=Path(urlsplit(url).path).suffix.lower()[1:]
         file=tmp/'asset'
@@ -53,6 +61,9 @@ def save(url,ref,metadata="{}"):
         run(['ffmpeg','-nostdin','-v','error','-protocol_whitelist','file','-i',str(file),'-frames:v','1','-vf','scale=480:480:force_original_aspect_ratio=decrease','-y',str(thumb)])
         (root/'.thumbs').mkdir(exist_ok=True)
         thumb.replace(root/'.thumbs'/(digest+'.jpg'))
+        if not still or ext=='gif':
+            sampler=runpy.run_path(str(Path(__file__).resolve().with_name('motion.py')))
+            sampler['sample'](file,root/'.thumbs',digest)
         folder=os.environ.get('INPUT_INDEX_FOLDER') or None
         target=Path(folder) if folder else root
         if not target.is_absolute() or not target.is_dir():
@@ -63,12 +74,13 @@ def save(url,ref,metadata="{}"):
             if previous:
                 old=Path(previous.get('saveFolder') or root)/previous['name']
                 if not old.is_file() and not previous.get('saveFolder') and (root/'.dropbox-enabled').exists():
-                    old=Path.home()/'Library/CloudStorage/Dropbox/Input Index'/previous['name']
+                    old=Path.home()/'Library/CloudStorage/Dropbox'/root.name/previous['name']
                 if not old.is_file():
                     raise ValueError('Original unavailable. Reconnect its folder or remove the missing library entry before saving again.')
                 print(json.dumps(previous))
                 return
         output=target/name
+        created=not output.exists()
         if output.is_symlink(): raise ValueError('Invalid destination')
         if output.exists():
             with output.open('rb') as f:
@@ -89,7 +101,8 @@ def save(url,ref,metadata="{}"):
                     raise OSError(code,os.strerror(code))
             finally:
                 stage.unlink(missing_ok=True)
-        else: file.replace(output)
-        print(json.dumps(dict(saveFolder=folder,id=digest,name=name,source=ref or url,url=url,video=not still,size=str(v['width'])+' × '+str(v['height']),tags='',star=False)))
+        else:
+            os.link(file,output)
+        print(json.dumps(dict(saveFolder=folder,managed=created,id=digest,name=name,source=ref or url,url=url,video=not still,size=str(v['width'])+' × '+str(v['height']),tags='',star=False)))
 try: save(*sys.argv[1:])
 except Exception as e: print(str(e) or 'No media found');sys.exit(1)

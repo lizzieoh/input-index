@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Input Index · Chrome connection</title>
+  <style>
+    :root {color-scheme:light dark}
+    body {margin:0; display:grid; min-height:100vh; place-items:center; background:light-dark(#f7f7f5,#191919); color:light-dark(#171717,#fafafa); font:16px/1.5 system-ui,sans-serif}
+    main {width:min(28rem,86vw); padding:36px 0}
+    header {display:flex; gap:10px; align-items:center; font-weight:650; letter-spacing:-.04em}
+    img {border-radius:8px}
+    h1 {font-size:clamp(32px,7vw,52px); line-height:1.08; margin:48px 0 14px; letter-spacing:-.055em}
+    p {margin:0 0 24px}
+    button {font:inherit; font-weight:550; cursor:pointer; color:light-dark(white,#181818); background:light-dark(#181818,white); padding:9px 17px; border:none; border-radius:6px}
+    button:disabled {opacity:.5; cursor:wait}
+    footer {font-size:13px; margin-top:40px; opacity:.72}
+    small {display:block; margin:14px 0; overflow-wrap:anywhere}
+  </style>
+</head>
+<body>
+  <main>
+    <header><img src="icon48.png" width="32" height="32" alt="">Input Index</header>
+    <div role="status" aria-live="polite">
+      <h1>Checking connection…</h1>
+      <p id="hint">Waiting for the Mac app’s local bridge.</p>
+      <small></small>
+    </div>
+    <button disabled>Check again</button>
+    <footer>Chrome extension <span></span> · This check saves nothing.</footer>
+  </main>
+  <script src="check.js"></script>
+</body>
+</html>

@@ -18,7 +18,7 @@ enum Runtime {
   }else{NSWorkspace.shared.open(page)}
  }
  static func connect() throws {
-  let host="app.inputindex.chrome"
+  let host=libraryName=="Clippings" ? "studio.lizzie.clippings":"app.inputindex.chrome"
   let dir=FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Google/Chrome/NativeMessagingHosts")
   let id=try String(contentsOf:resources.appendingPathComponent("extension-id.txt"),encoding:.utf8).trimmingCharacters(in:.whitespacesAndNewlines)
   guard id.range(of:"^[a-p]{32}$",options:.regularExpression) != nil else{throw CocoaError(.fileReadCorruptFile)}

@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 
 enum Cloud {
- static let folder=FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/CloudStorage/Dropbox/Input Index")
+ static let folder=FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/CloudStorage/Dropbox/"+libraryName)
  static let flag=root.appendingPathComponent(".dropbox-enabled")
  static let enabled=FileManager.default.fileExists(atPath:flag.path)
  static let fm=FileManager.default

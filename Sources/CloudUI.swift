@@ -2,7 +2,7 @@ import SwiftUI
 
 extension Library{
  func syncCloud(){
-  guard Cloud.enabled,!syncing else{return}
+  guard recoveryError==nil,!removing,Cloud.enabled,!syncing else{return}
   syncing=true
   let snapshot=clips.filter{$0.saveFolder==nil}
   storageQueue.async{
@@ -16,6 +16,7 @@ extension Library{
   }
  }
  func offline(_ c:Clip,_ keep:Bool){
+  guard recoveryError==nil,!removing else{return}
   status=keep ? "Downloading original…":"Freeing space…"
   storageQueue.async{
    do{

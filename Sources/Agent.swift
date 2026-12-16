@@ -1,12 +1,23 @@
 import AppKit
 import SwiftUI
 
+func prepareOriginals(_ clips:[Clip]) async throws {
+ try await Task.detached(priority:.userInitiated) {
+  for c in clips {
+   do{try Cloud.verify(c.file,c.id)}
+   catch{throw LibraryError("Couldn’t prepare "+c.name+". Check the original or Dropbox and retry.")}
+  }
+ }.value
+}
+
 struct AgentBatch {
  let clips:[Clip]
  var count:Int{(clips.count+19)/20}
  func page(_ index:Int)->[Clip]{Array(clips.dropFirst(index*20).prefix(20))}
- func copyFiles(_ index:Int=0)->Bool{
-  let pb=NSPasteboard.general
+ func copyFiles(_ index:Int=0,to pb:NSPasteboard = .general,ifUnchanged expected:Int?=nil)->Bool{
+  let files=page(index)
+  guard !files.isEmpty,files.allSatisfy({FileManager.default.isReadableFile(atPath:$0.file.path)}),
+        expected==nil || expected==pb.changeCount else{return false}
   pb.clearContents()
   return pb.writeObjects(page(index).map{$0.file as NSURL})
  }
@@ -14,25 +25,31 @@ struct AgentBatch {
 final class AgentFlow:ObservableObject{
  @Published var busy=false
  var panel:NSPanel?
- var last:AgentBatch?
  static let shared=AgentFlow()
  func present(_ clips:[Clip],failure:@escaping(String)->Void){
   guard !busy else{return}
   guard let app=NSWorkspace.shared.urlForApplication(withBundleIdentifier:"ai.fal.agent") else{failure("Couldn’t find fal Agent on this Mac.");return}
-  if clips.isEmpty{activate(app,last,failure);return}
+  panel?.orderOut(nil)
+  let change=NSPasteboard.general.changeCount
+  guard !clips.isEmpty else{activate(app,nil,change,failure);return}
   let batch=AgentBatch(clips:clips)
-  guard clips.allSatisfy({FileManager.default.isReadableFile(atPath:$0.file.path)}) else{failure("A selected file is missing. Check the selection in Finder.");return}
-  last=batch
-  activate(app,batch,failure)
+  busy=true
+  Task { @MainActor in
+   do{
+    try await prepareOriginals(clips)
+    activate(app,batch,change,failure)
+   }catch{busy=false;failure(error.localizedDescription)}
+  }
  }
- func activate(_ app:URL,_ batch:AgentBatch?,_ failure:@escaping(String)->Void){
+ func activate(_ app:URL,_ batch:AgentBatch?,_ change:Int,_ failure:@escaping(String)->Void){
   let config=NSWorkspace.OpenConfiguration()
   config.activates=true
   NSWorkspace.shared.openApplication(at:app,configuration:config){running,error in
    DispatchQueue.main.async{
+    self.busy=false
     guard let running=running else{failure(error?.localizedDescription ?? "Couldn’t open fal Agent.");return}
     running.activate(options:[.activateAllWindows])
-    if let b=batch{let copied=b.copyFiles();self.show(b,copied)}
+    if let b=batch{let copied=b.copyFiles(ifUnchanged:change);self.show(b,copied)}
    }
   }
  }

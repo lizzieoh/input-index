@@ -9,7 +9,7 @@ enum CanvasExport {
   var errorDescription:String? {
    switch self {
    case .invalidBoard: return "Couldn’t render this canvas. Check its size and layout."
-   case .missing(let name): return "Couldn’t load \(name). Make it available or remove it from the canvas."
+   case .missing(let name): return "Couldn’t load \(name). Check Dropbox or choose Keep offline, then retry."
    case .missingCutout(let name): return "Couldn’t load the cutout for \(name). Restore its background and remove it again."
    case .encoding: return "Couldn’t create the canvas PNG."
    }
@@ -19,7 +19,7 @@ enum CanvasExport {
  // Decode one item at a time, rotated according to its metadata, at export resolution.
  private static func image(_ clip:Clip, cutout:Bool, limit:Int) throws -> CGImage {
   let poster=root.appendingPathComponent(".thumbs/\(clip.id).jpg")
-  let urls=cutout ? [BoardCutout.url(for:clip)] : (clip.video ? [poster] : [clip.file,poster])
+  let urls=cutout ? [BoardCutout.url(for:clip)] : (clip.video ? [poster] : [clip.file])
   let options:[CFString:Any]=[
    kCGImageSourceCreateThumbnailFromImageAlways:true,
    kCGImageSourceCreateThumbnailWithTransform:true,

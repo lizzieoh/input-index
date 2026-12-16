@@ -29,8 +29,17 @@ async function scan(){
  function append(fresh){
   for(const item of fresh){
    const key=channel&&item.detail?.includes('/block/')?item.detail:item.preview
-   if(known.has(key))continue
-   known.set(key,true)
+   if(known.has(key)){
+    const i=known.get(key),old=items[i]
+    old.variants=[...new Set([...(old.variants||[]),...(item.variants||[])])]
+    if(!old.detail)old.detail=item.detail
+    if(old.skip&&!item.skip&&old.skip!=='Placeholder'){
+     old.skip=''
+     if(!rows[i].manual&&mode==='smart')rows[i].box.checked=true
+    }
+    continue
+   }
+   known.set(key,items.length)
    items.push(item)
    rows.push(makeRow(item,rows.length))
   }
@@ -165,7 +174,19 @@ async function scan(){
    sent=true;$('#send').disabled=true
    const r=await chrome.runtime.sendNativeMessage('app.inputindex.chrome',{page:tab.url,items:selected().map(item=>item.target?{preview:item.target,detail:'',variants:[]}:item)})
    if(!r.ok)throw Error(r.error)
-   $('p').textContent='Sent to Input Index. Check the library for results.'
+   $('p').textContent='Queued in Input Index'
+   if(r.job){
+    for(let attempt=0;attempt<50;attempt++){
+     await new Promise(done=>setTimeout(done,attempt<5?800:2400))
+     if(!sent)return
+     const state=await chrome.runtime.sendNativeMessage('app.inputindex.chrome',{action:'status',job:r.job})
+     if(!state.ok||state.remaining==null)continue
+     $('p').textContent=state.saved+' saved · '+state.remaining+' queued'+
+      (state.preview?' · '+state.preview+' preview only':'')+
+      (state.failed?' · Retry in Import activity':'')
+     if(!state.remaining)break
+    }
+   }
   }catch(e){sent=false;update();$('p').textContent=/native messaging|native host|native application/i.test(e.message)?'In Input Index, open settings → Connect Chrome extension, then reopen this popup.':e.message}
  }
 }

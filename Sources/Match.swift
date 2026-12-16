@@ -44,49 +44,96 @@ extension Library {
   }
   if !other.tags.isEmpty && keep.tags != other.tags{keep.tags=[keep.tags,other.tags].filter{!$0.isEmpty}.joined(separator:", ")}
   keep.related=Array(Set((keep.related ?? [])+(other.related ?? [])+[other.source,other.url]).subtracting([keep.source,keep.url]))
-  if FileManager.default.fileExists(atPath:outbox.appendingPathComponent(other.id+".clip").path){send(keep)}
-  prints[other.id]=nil
+  if !better{
+   keep.replaces=Array(Set((a.replaces ?? [])+[a.id]).subtracting([keep.id]))
+  }
   return keep
  }
- func consolidate(){
-  var output=[Clip]()
-  for c in clips{
-   if let key=PrintKey(c){
-    prints[c.id]=key
-    if !Cloud.enabled,let i=output.firstIndex(where:{$0.saveFolder==c.saveFolder && prints[$0.id]?.matches(key)==true}){
-     output[i]=merge(output[i],c);continue
-    }
+ func prepareFingerprints(){
+  // The archive is already consolidated. Never silently mutate the catalog at launch.
+  fingerprintRevision+=1
+  let version=fingerprintRevision,snapshot=clips
+  preparingPrints=true
+  queue.async{
+   var prepared=[String:PrintKey]()
+   for clip in snapshot{autoreleasepool{prepared[clip.id]=PrintKey(clip)}}
+   let keys=prepared
+   DispatchQueue.main.async{
+    guard version==self.fingerprintRevision else{return}
+    self.prints=keys
+    self.preparingPrints=false
+    self.receive()
    }
-   output.append(c)
-  }
-  if output.count<clips.count{
-   do{
-    let backup=root.appendingPathComponent(".before-merge-"+UUID().uuidString+".json")
-    try FileManager.default.copyItem(at:indexFile,to:backup)
-    status="Grouped \(clips.count-output.count) duplicates"
-    clips=output;persist()
-   }catch{errors.append(error.localizedDescription)}
   }
  }
- func accept(_ clip:Clip){
-  if clips.contains(where:{$0.id==clip.id}){status="Already saved";return}
-  var c=clip
-  if let key=PrintKey(clip){
-   prints[c.id]=key
-   if let i=clips.firstIndex(where:{$0.saveFolder==c.saveFolder && prints[$0.id]?.matches(key)==true}){
-    let old=clips[i]
-    c=merge(old,c)
-    clips[i]=c;persist()
-    if old.id==c.id{status="Kept existing resolution";return}
-    status="Upgraded to "+c.size
+ func duplicateIndex(_ incoming:Clip)->Int?{
+  guard let key=PrintKey(incoming) else{return nil}
+  prints[incoming.id]=key
+  return clips.firstIndex{$0.saveFolder==incoming.saveFolder && prints[$0.id]?.matches(key)==true}
+ }
+ func accept(_ input:Clip)throws->Clip{
+  if let c=clips.first(where:{$0.id==input.id}){status="Already saved";return c}
+  guard input.valid else{throw LibraryError("Invalid media record.")}
+  var c=input
+  c.instance=UUID()
+  if let i=duplicateIndex(c){
+   let old=clips[i]
+   c=merge(old,c)
+   let upgraded=c.id != old.id
+   let discarded=upgraded ? old:input
+   let queued=upgraded && FigmaQueue.files(old.id,in:outbox).contains{$0.pathExtension=="clip"}
+   if upgraded && Cloud.pinned(old.id){
+    try FileManager.default.createDirectory(at:Cloud.pin(c.id).deletingLastPathComponent(),withIntermediateDirectories:true)
+    try Data().write(to:Cloud.pin(c.id),options:.atomic)
+   }
+   var next=clips
+   next[i]=c
+   guard commit(next,checkpoint:upgraded) else{throw LibraryError("Library update paused.")}
+   prints[discarded.id]=nil
+   status=upgraded ? "Upgraded to "+c.size:"Kept existing resolution"
+   if upgraded {
+    if queued || autoFigma {send(c)}
+    do {try FigmaQueue.cancel(old.id,in:outbox)}catch{errors.append(error.localizedDescription)}
     tag(c)
-
-    if autoFigma{send(c)}
-    return
+   }
+   finishUpgrade(c,discarded)
+   return c
+  }
+  var next=clips
+  next.insert(c,at:0)
+  guard commit(next) else{throw LibraryError("Library update paused.")}
+  status="Saved "+c.name
+  tag(c)
+  if autoFigma{send(c)}
+  return c
+ }
+ private func finishUpgrade(_ keep:Clip,_ old:Clip){
+  storageQueue.async{
+   let fm=FileManager.default
+   do{
+    if fm.fileExists(atPath:BoardCutout.url(for:old).path) {
+     _=try BoardCutout.create(for:keep)
+    }
+    // Only retire copies this importer created, after verifying the winning original.
+    guard old.managed==true,old.id != keep.id,old.name.contains("-"+old.id.prefix(16)+".") else{return}
+    try Cloud.verify(keep.file,keep.id)
+    if Cloud.enabled && keep.saveFolder==nil{
+     let remote=Cloud.folder.appendingPathComponent(keep.name)
+     if !fm.fileExists(atPath:remote.path){try Cloud.sync(keep.name,keep.id)}
+     try Cloud.verify(remote,keep.id)
+    }
+    let rows=try Catalog.decode(Data(contentsOf:indexFile))
+    guard rows.contains(where:{$0.id==keep.id}), !rows.contains(where:{$0.id==old.id}) else{return}
+    let candidates=Cloud.enabled && old.saveFolder==nil
+     ? [root.appendingPathComponent(old.name),Cloud.folder.appendingPathComponent(old.name)] : [old.file]
+    for file in candidates where fm.fileExists(atPath:file.path){
+     try Cloud.verify(file,old.id)
+     try fm.trashItem(at:file,resultingItemURL:nil)
+    }
+    if Cloud.pinned(old.id){try fm.removeItem(at:Cloud.pin(old.id))}
+   }catch{
+    DispatchQueue.main.async{self.errors.append("Check the previous version of "+old.name+" • "+error.localizedDescription)}
    }
   }
-  clips.insert(c,at:0);persist();status="Saved "+c.name;tag(c)
-
-  if autoFigma{send(c)}
  }
 }

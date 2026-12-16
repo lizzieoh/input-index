@@ -3,7 +3,7 @@ import Foundation
 import Combine
 
 struct BoardPiece: Identifiable, Codable, Equatable {
-    let id: String
+    var id: String
     var frame: CGRect
     var rotation: CGFloat = 0
     var cutout = false
@@ -183,11 +183,16 @@ final class ReferenceBoard: ObservableObject {
         next.manual = true
         commit(next)
     }
-    func reconcile(_ available: Set<String>) {
+    func reconcile(_ available: Set<String>,replacements:[String:String]=[:]) {
         // A permanent library removal must not be undoable from the canvas.
         func prune(_ current: BoardLayout) -> BoardLayout {
             var next = current
-            next.pieces.removeAll { !available.contains($0.id) }
+            var seen=Set<String>()
+            next.pieces = current.pieces.compactMap { piece in
+                var remapped=piece
+                remapped.id=replacements[piece.id] ?? piece.id
+                return available.contains(remapped.id) && seen.insert(remapped.id).inserted ? remapped:nil
+            }
             if next.pieces.count != current.pieces.count && (!next.manual || next.pieces.isEmpty) { next.arrange() }
             return next
         }

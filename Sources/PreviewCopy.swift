@@ -5,20 +5,33 @@ import ImageIO
 import UniformTypeIdentifiers
 
 enum ImageClipboard {
- static func copy(_ url:URL,to board:NSPasteboard)->Bool {
+ struct Payload {
+  let original:String
+  let data:Data
+  let png:Data?
+  let location:String
+  func write(to board:NSPasteboard)->Bool {
+   let item=NSPasteboardItem()
+   item.setData(data,forType:NSPasteboard.PasteboardType(original))
+   if let png{item.setData(png,forType:.png)}
+   item.setString(location,forType:.fileURL)
+   board.clearContents()
+   return board.writeObjects([item])
+  }
+ }
+ static func prepare(_ url:URL)->Payload? {
   guard url.isFileURL,let data=try? Data(contentsOf:url,options:.mappedIfSafe),
         let source=CGImageSourceCreateWithData(data as CFData,nil),
-        let type=CGImageSourceGetType(source) else{return false}
-  let item=NSPasteboardItem()
-  let original=NSPasteboard.PasteboardType(type as String)
-  item.setData(data,forType:original)
-  if original != .png,let image=CGImageSourceCreateImageAtIndex(source,0,nil),
-     let png=NSBitmapImageRep(cgImage:image).representation(using:.png,properties:[:]){
-   item.setData(png,forType:.png)
+        let type=CGImageSourceGetType(source) else{return nil}
+  var png:Data?
+  if type as String != NSPasteboard.PasteboardType.png.rawValue,
+     let image=CGImageSourceCreateImageAtIndex(source,0,nil){
+   png=NSBitmapImageRep(cgImage:image).representation(using:.png,properties:[:])
   }
-  item.setString(url.absoluteString,forType:.fileURL)
-  board.clearContents()
-  return board.writeObjects([item])
+  return Payload(original:type as String,data:data,png:png,location:url.absoluteString)
+ }
+ static func copy(_ url:URL,to board:NSPasteboard)->Bool {
+  prepare(url)?.write(to:board) ?? false
  }
 }
 
@@ -40,6 +53,7 @@ struct ImagePreview:View{
  @Environment(\.dismiss) private var dismiss
  @SwiftUIState private var copied=false
  @SwiftUIState private var failed=false
+ @SwiftUIState private var copying=false
  typealias SwiftUIState<T> = SwiftUI.State<T>
  var body:some View{
   let area=NSScreen.main?.visibleFrame.size ?? CGSize(width:1100,height:800)
@@ -62,16 +76,26 @@ struct ImagePreview:View{
    QuickImage(file:clip.file).frame(width:w,height:height)
     .overlay(alignment:.topTrailing){
     Button{
-     copied=ImageClipboard.copy(clip.file,to:.general)
-     failed = !copied
-     DispatchQueue.main.asyncAfter(deadline:.now()+1.2){copied=false}
+     let expected=NSPasteboard.general.changeCount,source=clip
+     copying=true;failed=false
+     Task { @MainActor in
+      defer{copying=false}
+      let payload=await Task.detached(priority:.userInitiated){() -> ImageClipboard.Payload? in
+       do{try Cloud.verify(source.file,source.id);return ImageClipboard.prepare(source.file)}
+       catch{return nil}
+      }.value
+      guard let payload,NSPasteboard.general.changeCount==expected else{failed=true;return}
+      copied=payload.write(to:.general)
+      failed = !copied
+      DispatchQueue.main.asyncAfter(deadline:.now()+1.2){copied=false}
+     }
     }label:{
-      Label(copied ? "Copied":"Copy",systemImage:copied ? "checkmark":"doc.on.doc")
+      Label(copying ? "Preparing…" : (copied ? "Copied":"Copy"),systemImage:copied ? "checkmark":"doc.on.doc")
        .labelStyle(.titleAndIcon).font(.system(size:12,weight:.medium))
        .foregroundStyle(.white).padding(.horizontal,11).padding(.vertical,6)
        .background(.black.opacity(0.68),in:Capsule())
      }
-     .buttonStyle(.plain).keyboardShortcut("c",modifiers:.command).help("Copy image (⌘C)")
+     .disabled(copying).buttonStyle(.plain).keyboardShortcut("c",modifiers:.command).help("Copy image (⌘C)")
      .padding(.top,10+max(0,(height-w/ratio(clip))/2))
      .padding(.trailing,10+max(0,(w-height*ratio(clip))/2))
     }

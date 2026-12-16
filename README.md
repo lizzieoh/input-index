@@ -1,18 +1,38 @@
 # Input Index
 
-A visual library for collecting, searching and clipping references on Apple silicon Macs running macOS 26 or later.
+A Mac library for visual references. Collect images and videos from Chrome, find them by subject or mood, and arrange them on a canvas. Copy a still, a board or a trimmed clip into fal Agent, or send references to Figma.
 
-## Install the private preview
+## Install the Mac and Chrome preview
 
-[Download Input Index for Mac](https://github.com/lizzieoh/input-index/releases/download/v1.0.0-preview.2/Input-Index-Mac.zip) while signed in with repository access. Unzip it and move Input Index to Applications. Launch it once before using browser links. Media tools and visual search models are included. No Homebrew or setup script is needed.
+[Download Input Index 1.0.2 for Mac + Chrome](https://github.com/lizzieoh/input-index/releases/download/v1.0.2/Input-Index-Mac-and-Chrome.zip) · [Release notes](https://github.com/lizzieoh/input-index/releases/tag/v1.0.2) · [SHA-256](https://github.com/lizzieoh/input-index/releases/download/v1.0.2/Input-Index-Mac-and-Chrome.zip.sha256)
 
-This test build is ad hoc signed. macOS may block it until a Developer ID signed and notarized build is available.
+Requires Apple silicon and macOS 26 or later. The ZIP includes the Mac app, local search models, media tools and Chrome extension. This preview is ad hoc signed and has no Apple notarization. macOS may block launch. Only approve software you trust.
+
+### With a desktop agent
+
+Give an agent that can operate your Mac and Chrome this prompt.
+
+> Install Input Index from https://github.com/lizzieoh/input-index/releases/tag/v1.0.2 on my Mac and in Chrome. Download the Mac-and-Chrome ZIP and verify its SHA-256 against the release checksum. Follow INSTALL.md, add a Desktop shortcut and confirm Chrome says Connected. Leave security approvals to me.
+
+### By hand
+
+1. Extract the download. Open **Install.command** inside **Input Index Setup**. It installs the app in `~/Applications`, adds a Desktop shortcut and registers the Chrome bridge.
+2. In Chrome, open `chrome://extensions`. Enable **Developer mode** and choose **Load unpacked**. Press **⌘⇧G** and select `~/Library/Application Support/Input Index/Chrome`.
+3. Wait for **Connected**. Keep that Chrome folder in place. You can now discard the download.
+
+Read the [connection guide](CONNECTING.md) for Figma, fal Agent and Chrome setup. Run `./Install.command --verify` from the setup folder to check the installed files and local bridge.
 
 ## Collect from Chrome
 
+Right-click an image and choose **Save full size to Input Index**, or open the extension to select several items. Check **Import activity** in the app for results. The original must be accessible from the source site.
+
+To repeat the connection check, open **Details → Extension options** in Chrome. If you move the app, choose **Connect Chrome extension** in Input Index settings, then check again.
+
+### Bookmark alternative
+
 In Input Index settings choose **Add browser bookmark**. Drag **Open in Input Index** to Chrome’s bookmarks bar. Click it on a page, approve opening the app, review the URL, then choose **Browse** and **Scan page**. This sends the address only. Login sessions stay in Chrome. If the page blocks the bookmark, paste its URL into the app.
 
-The bookmark works without Developer Mode. Right-click capture requires the separate extension. Chrome-Store-Submission.zip is for the publisher. Before distribution, match the native host and manifest to the assigned store ID and test **Connect Chrome extension**.
+The bookmark works without Developer mode.
 
 ## Storage and privacy
 
@@ -20,10 +40,16 @@ The desktop app stores its index, thumbnails and default originals under `~/Pict
 
 Chrome uses activeTab and scripting to inspect media on a page you invoke it on, contextMenus for right-click saves and nativeMessaging for the desktop handoff. The manifest key is a public key that keeps the unpacked extension ID stable. Selected URLs and page metadata go to the local bridge. The app requests source pages, candidate files and media from their hosts. Are.na scans contact its API. Source URLs may contain private query parameters. Figma pairing uses a local server on port 49382. No library data is included in this repository.
 
-To uninstall, remove the bookmark, quit and remove the app. If connected, remove the extension and its native host file at `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/app.inputindex.chrome.json`. Keep your library.
+To uninstall, quit the app and remove its shortcut, app and any bookmark. If connected, remove the Chrome extension, its installed Chrome folder and its native host file at `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/app.inputindex.chrome.json`. Keep your library.
+
+## Local MCP server
+
+The optional [Input Index MCP server](MCP/README.md) lets Codex search and preview references, check for duplicates, browse a public Are.na channel and queue new images or X videos through the desktop app.
 
 ## Maintainers
 
-Use Xcode 26, uv, Python 3, FFmpeg and Node on Apple silicon. Run `bash test/check.sh` and `bash build.sh`. The build fetches pinned CLIP files and checks their hashes. Extract dist/Input-Index-Mac.zip into .build/relocated and run `bash test/packaged.sh`.
+Use Xcode 26, uv, Python 3, FFmpeg and Node on Apple silicon. Run `bash test/check.sh` and `bash build.sh`. The build fetches pinned CLIP files and checks their hashes. It also creates `dist/Input-Index-Mac-and-Chrome.zip` with an adjacent SHA-256 file and prompt. Rebuild the combined kit from an existing Mac release with `python3 packaging/agent_kit.py`.
 
-Before a public launch, test on a clean Mac, sign and notarize the desktop distribution, review third-party branding and licensing, select a source license and complete Chrome Web Store review if store installation is desired.
+Run `python3 test/agent_kit.py --media` for an isolated install and media tests. Add `--chrome` with playwright-core and its Chrome for Testing installed to check the extension in a disposable profile. The tests use temporary folders and skip launching the desktop window.
+
+The preview uses an unpacked extension. The Chrome Web Store submission ZIP is a separate publisher artifact. Store distribution requires checking the assigned extension ID against the native host.

@@ -30,5 +30,5 @@ figma.ui.onmessage=async function(m){
   board.resize(1272,n.y+336)
   if(!i)figma.viewport.scrollAndZoomIntoView([board])
   figma.ui.postMessage({id:m.id,poster})
- }catch(e){figma.ui.postMessage({error:String(e)})}
+ }catch(e){figma.ui.postMessage({error:String(e),pause:figma.currentPage.id===page.id})}
 }

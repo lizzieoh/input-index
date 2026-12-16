@@ -5,21 +5,17 @@ import WebKit
 import QuickLookUI
 import QuickLook
 
-let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures/Input Index")
-let indexFile = root.appendingPathComponent(".library.json")
-struct Clip: Codable,Identifiable {
- let id,name,source,url,size:String
- let video:Bool
- var related:[String]?
- var analysis:Analysis?
- var notes:String?
- var tags:String
- var star:Bool
- var saveFolder:String?
- var file:URL { saveFolder.map{URL(fileURLWithPath:$0,isDirectory:true).appendingPathComponent(name)} ?? Cloud.file(name) }
-}
 class Library:ObservableObject {
- @Published var clips:[Clip] = (try? JSONDecoder().decode([Clip].self,from:Data(contentsOf:indexFile))) ?? []
+ let catalog=Catalog()
+ @Published var clips=[Clip]()
+ @Published var recoveryError:String?
+ @Published var removing=false
+ var afterRemoval=[()->Void]()
+ var importing=false
+ @Published var failedImports=0
+ @Published var lastImport=""
+ var importedToCanvas:((Clip)->Void)?
+ var lastQueueError=""
  @Published var savePath=UserDefaults.standard.string(forKey:"originalsFolder") ?? "" {
   didSet{UserDefaults.standard.set(savePath,forKey:"originalsFolder")}
  }
@@ -49,23 +45,25 @@ class Library:ObservableObject {
  let queue=DispatchQueue(label:"downloads")
  let web=WKWebView()
  @Published var location=""
- init(){ web.publisher(for: \.url).map{$0?.absoluteString ?? ""}.receive(on:DispatchQueue.main).assign(to:&$location) }
+ init(){ loadCatalog();web.publisher(for: \.url).map{$0?.absoluteString ?? ""}.receive(on:DispatchQueue.main).assign(to:&$location) }
  let tagging=DispatchQueue(label:"vision",qos:.utility)
  var prints=[String:PrintKey]()
+ var preparingPrints=false
+ var fingerprintRevision=0
  let storageQueue=DispatchQueue(label:"cloud",qos:.utility)
  @Published var cloudStatus="Dropbox"
  @Published var syncing=false
  var started=false
  let references=FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures/fal Agent References")
- let outbox=FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Input Index/Figma")
+ let outbox=support.appendingPathComponent("Figma")
  var server:Process?
  @Published var code=""
 
  @Published var autoFigma=false
  func start(){
-  guard !started else{return}
+  guard !started,recoveryError==nil else{return}
   started=true
-  consolidate()
+  prepareFingerprints()
   syncCloud()
   for c in clips where c.analysis==nil{tag(c)}
  }
@@ -74,7 +72,11 @@ class Library:ObservableObject {
    do{
     let result=try analyze(root.appendingPathComponent(".thumbs/"+clip.id+".jpg"))
     DispatchQueue.main.async{
-     if let i=self.clips.firstIndex(where:{$0.id==clip.id}){self.clips[i].analysis=result;self.persist()}
+     self.whenStable{
+      guard self.recoveryError==nil,let i=self.clips.firstIndex(where:{$0.id==clip.id}) else{return}
+      self.clips[i].analysis=result
+      self.persist()
+     }
     }
    }catch{DispatchQueue.main.async{self.errors.append(clip.name+" • "+error.localizedDescription)}}
   }
@@ -97,67 +99,6 @@ class Library:ObservableObject {
   NSPasteboard.general.clearContents();NSPasteboard.general.setString(code,forType:.string)
   status="Code copied • Paste in the Input Index Figma plugin"
  }
- func send(_ c:Clip){
-  do{
-   try FileManager.default.createDirectory(at:outbox,withIntermediateDirectories:true)
-   try Data().write(to:outbox.appendingPathComponent(c.id+".clip"),options:.atomic)
-   status="Queued for Figma"
-  }catch{errors.append(error.localizedDescription)}
- }
- func persist(){
-  do {try JSONEncoder().encode(clips).write(to:indexFile,options:.atomic)}
-  catch {errors.append(error.localizedDescription)}
- }
- func receive(){
-  guard Runtime.ready else{return}
-  let inbox=FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Input Index/Inbox3")
-  guard let files=try? FileManager.default.contentsOfDirectory(at:inbox,includingPropertiesForKeys:nil) else{return}
-  for f in files where f.pathExtension=="json" {
-   guard let data=try? Data(contentsOf:f),let packet=try? JSONSerialization.jsonObject(with:data) as? [String:Any],let page=packet["page"] as? String,let items=packet["items"] as? [[String:Any]] else{continue}
-   guard (try? FileManager.default.removeItem(at:f)) != nil else{continue}
-   saveItems(items,page)
-  }
- }
- func saveItems(_ items:[[String:Any]],_ page:String){
-  for item in items {
-   guard let preview=item["preview"] as? String,let data=try? JSONSerialization.data(withJSONObject:item),data.count<120000 else{continue}
-   save([preview],page,String(decoding:data,as:UTF8.self))
-  }
- }
- func save(_ urls:[String],_ ref:String="",_ metadata:String="{}"){
-  guard Runtime.ready else{status="Reinstall Input Index to restore import tools";return}
-  for link in NSOrderedSet(array:urls).array as! [String] {
-   let destination=savePath
-   jobs+=1
-   queue.async {
-    let proc=Process(), pipe=Pipe()
-    proc.executableURL=Runtime.python
-    proc.environment=ProcessInfo.processInfo.environment.merging(["INPUT_INDEX_FOLDER":destination]){_,new in new}
-    proc.currentDirectoryURL=root
-    proc.arguments=["-I","-B",Bundle.main.path(forResource:"save",ofType:"py")!,link,ref,metadata]
-    proc.standardOutput=pipe
-    proc.standardError=pipe
-    var data=Data()
-    do {
-     try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true)
-     try proc.run()
-     data=pipe.fileHandleForReading.readDataToEndOfFile()
-     proc.waitUntilExit()
-    } catch {data=Data(error.localizedDescription.utf8)}
-    let result=try? JSONDecoder().decode(Clip.self,from:data)
-    let msg=String(decoding:data,as:UTF8.self)
-    DispatchQueue.main.async {
-     self.jobs-=1
-     if let c=result {
-      self.accept(c)
-      if Cloud.enabled,c.saveFolder==nil,self.clips.contains(where:{$0.id==c.id && $0.saveFolder==nil}){
-       self.storageQueue.async{try? Cloud.sync(c.name,c.id)}
-      }
-     } else { self.errors.append(link+"\n"+msg);self.status="Couldn’t save this link" }
-    }
-   }
-  }
- }
 }
 struct Browser:NSViewRepresentable {
  let web:WKWebView
@@ -171,7 +112,14 @@ struct Positions:PreferenceKey {
  static func reduce(value:inout [String:CGRect],nextValue:()->[String:CGRect]){value.merge(nextValue()){_,last in last}}
 }
 let cache=NSCache<NSString,NSImage>()
-func thumb(_ c:Clip)->NSImage?{
+func thumb(_ c:Clip,frame:Int=0)->NSImage?{
+ if frame>0{
+  let key=c.id+".\(frame)"
+  if let image=cache.object(forKey:key as NSString){return image}
+  if let image=NSImage(contentsOf:root.appendingPathComponent(".thumbs/"+key+".jpg")){
+   cache.setObject(image,forKey:key as NSString);return image
+  }
+ }
  if let v=cache.object(forKey:c.id as NSString){return v}
  guard let img=NSImage(contentsOf:root.appendingPathComponent(".thumbs/"+c.id+".jpg")) else{return nil}
  cache.countLimit=160;cache.setObject(img,forKey:c.id as NSString);return img
@@ -225,6 +173,14 @@ struct Home:View {
  let icons=["square.grid.2x2","photo","film","star","globe"]
  var urls:[String]{address.split(whereSeparator:{$0.isWhitespace}).map{String($0)}.map{$0.contains("://") ? $0 : "https://"+$0}.filter{["http","https"].contains(URL(string:$0)?.scheme ?? "")}}
  func searchText(_ c:Clip)->String{[c.name,c.tags,c.source,c.notes ?? "",c.analysis?.words.joined(separator:" ") ?? "",c.analysis?.colors.joined(separator:" ") ?? ""].joined(separator:" ")}
+ func findVisuals(){
+  let (text,types)=SearchIntent.parse(query)
+  let eligible=lib.clips.filter{c in
+   let included=section=="Library" || section=="Images" && !c.video || section=="Videos" && c.video || section=="Favorites" && c.star
+   return included && SearchIntent.matches((c.name as NSString).pathExtension.lowercased(),video:c.video,types:types)
+  }
+  visual.find(text,eligible.map(\.id))
+ }
  var filtered:[Clip]{
  if query.hasPrefix("oldest:"),let count=Int(query.dropFirst(7)),count>0,section=="Library"{return Array(lib.clips.suffix(count))}
  let scope=lib.clips.filter{c in
@@ -254,7 +210,7 @@ struct Home:View {
  let page=lib.web.url?.absoluteString ?? ""
  lib.web.evaluateJavaScript(scanScript,in:nil,in:.defaultClient){result in
  guard case let .success(value)=result else {if case let .failure(err)=result{lib.errors.append(err.localizedDescription);log=true};return}
- ref=page;entries=value as? [[String:Any]] ?? [];found=entries.compactMap{$0["preview"] as? String};chosen=Set(found);picker=true
+ ref=page;entries=value as? [[String:Any]] ?? [];found=entries.compactMap{$0["preview"] as? String};chosen=Set(entries.filter{($0["skip"] as? String ?? "").isEmpty}.compactMap{$0["preview"] as? String});picker=true
  }
  }
  @LocalState var dragging=[Clip]()
@@ -306,6 +262,15 @@ struct Home:View {
     .help("\(name) · \(Int(value.wrappedValue)) pt")
   }
  }
+ func reconcileBoard(){
+  let available=Set(lib.clips.map(\.id))
+  var mapping=[String:String]()
+  for clip in lib.clips{
+   for id in clip.replaces ?? [] where !available.contains(id){mapping[id]=clip.id}
+  }
+  board.reconcile(available,replacements:mapping)
+  if !mapping.isEmpty{picked=Set(picked.map{mapping[$0] ?? $0})}
+ }
  func collectSelection(){
   guard !picked.isEmpty else{return}
   board.collect(selected)
@@ -333,8 +298,8 @@ struct Home:View {
    }.foregroundStyle(canvasTarget ? Color.blue:Color.primary)
     .frame(height:26).contentShape(Rectangle())
   }.accessibilityLabel("Open canvas").help("Open canvas or drop references here")
-   .onDrop(of:[UTType.fileURL],isTargeted:$canvasTarget){_ in
-    guard !dragging.isEmpty else{return false}
+   .onDrop(of:[UTType.fileURL],isTargeted:$canvasTarget){providers in
+    guard !dragging.isEmpty else{return lib.dropFiles(providers,canvas:true)}
     board.collect(dragging)
     return true
    }
@@ -358,7 +323,7 @@ struct Home:View {
    if section != "Browser" {
     Spacer(minLength:0)
     if lib.jobs>0 && (!narrow || !searching){ProgressView().controlSize(.small);Text("\(lib.jobs)")}
-    if !lib.errors.isEmpty{Button{log=true}label:{Image(systemName:"exclamationmark.circle")}}
+    if !lib.errors.isEmpty || lib.failedImports>0{Button{log=true}label:{Image(systemName:"exclamationmark.circle")}.help("Import activity and retry")}
     if !hideSliders { gridSliders }
     if searching{
      HStack(spacing:7){
@@ -406,6 +371,7 @@ struct Home:View {
    Text(lib.destinationURL.path).font(.caption).lineLimit(2).truncationMode(.middle).help(lib.destinationURL.path)
    if !lib.savePath.isEmpty{Button(Cloud.enabled ? "Reset to Dropbox":"Reset to Pictures"){lib.savePath=""}}
    Divider()
+   Button("Import activity"){panel="";log=true}
    Button("Select all"){selectAll();panel=""}
    Button("Add browser bookmark…"){Runtime.bookmark()}
    Button("Connect Chrome extension"){
@@ -497,7 +463,7 @@ struct Home:View {
   guard choice == .alertSecondButtonReturn || choice == .alertThirdButtonReturn else{return}
   let trash=choice == .alertSecondButtonReturn
   let before=lib.errors.count
-  let removed=lib.removeBatch(batch,trash:trash)
+  lib.remove(batch,trash:trash){removed in
   picked.subtract(removed)
   anchor=nil;baseline=nil
   if let c=inspector,removed.contains(c.id){inspector=nil}
@@ -507,6 +473,7 @@ struct Home:View {
    warning.informativeText=lib.errors[before...].prefix(3).joined(separator:"\n")
    warning.runModal()
   }else{feedback(trash ? "Moved \(label) to Trash":"Removed \(label) · Files kept")}
+  }
  }
  var actions:some View{
   HStack(spacing:14){
@@ -564,7 +531,7 @@ struct Home:View {
     Spacer()
     if lib.clips.isEmpty {
      Text("Start a collection").font(.system(size:20,weight:.semibold))
-     Text("Paste a link above or send a page from your browser.").foregroundStyle(.secondary)
+     Text("Drop files here or paste a link above.").foregroundStyle(.secondary)
      Button("Add browser bookmark…"){Runtime.bookmark()}.buttonStyle(.link)
      Button("Choose save folder…"){lib.chooseFolder()}.buttonStyle(.link).help(lib.destinationURL.path)
      Text(lib.destinationURL.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
@@ -605,6 +572,7 @@ struct Home:View {
   if panel=="import" || section=="Browser" || lib.clips.isEmpty{
     HStack{
      TextField("Paste image, video or page links",text:$address).textFieldStyle(.roundedBorder).onSubmit{browse()}
+     Button("Files…"){lib.chooseFiles()}.help("Import photos or videos from Finder")
      Button("Browse"){browse()}.disabled(urls.isEmpty)
      Button("Download"){lib.save(urls);address="";panel=""}.buttonStyle(.borderedProminent).disabled(urls.isEmpty || !Runtime.ready)
     }.padding(.horizontal,10).padding(.bottom,10)
@@ -612,6 +580,10 @@ struct Home:View {
    if section=="Browser"{Browser(web:lib.web)}
    else{libraryContent}
   }.frame(width:available)
+   .onDrop(of:[UTType.fileURL],isTargeted:nil){providers in
+    guard dragging.isEmpty else{return false}
+    return lib.dropFiles(providers)
+   }
  }
  private var workspace:some View{
   GeometryReader{geo in
@@ -625,7 +597,7 @@ struct Home:View {
     library(available)
     if open{
      panelDivider(width,limit:limit)
-     CanvasPanel(board:board,clips:lib.clips,dragged:dragging,focus:clear,showOriginal:showOriginal)
+     CanvasPanel(board:board,clips:lib.clips,dragged:dragging,focus:clear,importFiles:{lib.dropFiles($0,canvas:true)},showOriginal:showOriginal)
       .frame(width:width)
     }
    }
@@ -650,9 +622,24 @@ struct Home:View {
  }
  var body:some View{
  HStack(spacing:0){
-  if sidebar{rail}
-  workspace
+  if let reason=lib.recoveryError {
+   VStack(spacing:15){
+    Text("Library paused").font(.title2.bold())
+    Text(reason).foregroundStyle(.secondary).multilineTextAlignment(.center)
+    Text("The catalog is protected. Imports and writes are paused.").font(.callout)
+    HStack{
+     Button("Show files"){NSWorkspace.shared.open(root)}
+     Button("Reload"){lib.reloadCatalog(recover:false)}
+     Button("Recover…"){lib.reloadCatalog(recover:true)}
+    }
+   }.padding(40).frame(maxWidth:.infinity,maxHeight:.infinity)
+  }else{
+   if sidebar{rail}
+   workspace
+  }
  }.frame(minWidth:760,minHeight:470).background(Color(nsColor:.textBackgroundColor))
+ .disabled(lib.removing)
+ .overlay{if lib.removing{ProgressView("Checking originals…").padding(22).background(.regularMaterial)}}
  .onOpenURL{incoming in
   guard incoming.scheme=="inputindex",incoming.host=="collect",
         let raw=URLComponents(url:incoming,resolvingAgainstBaseURL:false)?.queryItems?.first(where:{$0.name=="url"})?.value,
@@ -662,11 +649,13 @@ struct Home:View {
   if section != "Browser"{panel="import"}
   NSApp.activate(ignoringOtherApps:true)
  }
- .onChange(of:section){_,_ in clear();hovered=nil;panel=""}
- .onChange(of:query){_,q in clear();visual.find(SearchIntent.parse(q).0)}
+ .onChange(of:section){_,_ in clear();hovered=nil;panel="";findVisuals()}
+ .onChange(of:query){_,q in clear();findVisuals()}
  .onChange(of:lib.clips.map(\.id)){old,new in
-  board.reconcile(Set(new))
-  if new.count>old.count || new.first != old.first{visual.refresh()}
+  guard lib.recoveryError==nil else{return}
+  reconcileBoard()
+  if !query.isEmpty{findVisuals()}
+  visual.refresh()
  }
  .onChange(of:filtered.map(\.id)){_,ids in picked.formIntersection(ids)}
  .onChange(of:falOver){_,over in
@@ -686,15 +675,41 @@ struct Home:View {
   hoverTask=work
   DispatchQueue.main.asyncAfter(deadline:.now()+0.65,execute:work)
  }
- .onAppear{lib.start();if !lib.clips.isEmpty{board.reconcile(Set(lib.clips.map(\.id)))};visual.refresh();gridFocused=true}
+ .onAppear{
+  lib.importedToCanvas={ [weak target=board] clip in target?.collect([clip]) }
+  lib.start()
+  if lib.recoveryError==nil{reconcileBoard();visual.refresh()}
+  gridFocused=true
+ }
+ .onChange(of:lib.recoveryError){_,value in if value==nil{reconcileBoard();visual.refresh()}}
  .onReceive(Timer.publish(every:300,on:.main,in:.common).autoconnect()){_ in lib.syncCloud()}
  .onReceive(Timer.publish(every:1,on:.main,in:.common).autoconnect()){_ in lib.receive()}
  .sheet(item:$preview){ImagePreview(clip:$0)}
- .sheet(item:$trimming){Trim(clip:$0)}
- .background(Button(""){address=NSPasteboard.general.string(forType:.string) ?? "";lib.save(urls);address=""}.keyboardShortcut("v",modifiers:[.command,.shift]).opacity(0))
+ .sheet(item:$trimming){Trim(clip:$0,matchFrame:visual.moments[$0.id] ?? 0)}
+ .background {
+  Group{
+   Button("Import files…"){lib.chooseFiles()}.keyboardShortcut("o",modifiers:.command)
+   Button("Paste references"){
+    if !lib.pasteFiles(){address=NSPasteboard.general.string(forType:.string) ?? "";lib.save(urls);address=""}
+   }.keyboardShortcut("v",modifiers:[.command,.shift])
+  }.frame(width:0,height:0).opacity(0)
+ }
+ .onPasteCommand(of:[UTType.fileURL]){providers in _=lib.dropFiles(providers)}
  .sheet(item:$inspector){c in details(c)}
  .sheet(isPresented:$picker){[found] in selection.id(found.count)}
- .sheet(isPresented:$log){VStack{ScrollView{Text(lib.errors.joined(separator:"\n\n")).textSelection(.enabled)};Button("Done"){log=false}}.padding().frame(width:560,height:380)}
+ .sheet(isPresented:$log){
+  VStack(alignment:.leading,spacing:12){
+   Text("Import activity").font(.headline)
+   Text(lib.lastImport).foregroundStyle(.secondary)
+   ScrollView{Text(lib.errors.joined(separator:"\n\n")).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)}
+   HStack{
+    if lib.failedImports>0{Button("Retry failed imports"){lib.retryImports();log=false}}
+    Button("Clear log"){lib.errors=[]}
+    Spacer()
+    Button("Done"){log=false}.keyboardShortcut(.defaultAction)
+   }
+  }.padding().frame(width:560,height:380)
+ }
  }
  @Environment(\.accessibilityReduceMotion) private var reduceMotion
  @LocalState private var galleryPosition=ScrollPosition(idType:String.self)
@@ -777,7 +792,7 @@ struct Home:View {
    .overlay(alignment:.topTrailing){
     if hovered==c.id && baseline==nil{
      HStack(spacing:10){
-      Button{board.collect([c])}label:{
+      Button{board.collect(active ? selected:[c])}label:{
        Image(systemName:board.layout.pieces.contains(where:{$0.id==c.id}) ? "checkmark":"plus")
         .frame(width:16,height:18).contentShape(Rectangle())
       }.help("Collect on canvas").accessibilityLabel("Collect on canvas")
@@ -797,8 +812,9 @@ struct Home:View {
  Button(c.video ? "Trim and copy":"Preview"){openPreview(c)}
  Button("Details"){inspector=c}
   Button("Collect on canvas"){board.collect(picked.contains(c.id) ? selected:[c])}
-  Button("Copy and open fal Agent"){transfer([c],true)}
- Button("Queue for Figma"){lib.send(c)}
+  let group=inspector==nil && picked.contains(c.id) ? selected:[c]
+  Button(group.count>1 ? "Copy \(group.count) files to fal Agent":"Copy and open fal Agent"){transfer(group,true)}
+  Button(group.count>1 ? "Queue \(group.count) for Figma":"Queue for Figma"){transfer(group,false)}
  Button("Refresh auto tags"){lib.tag(c)}
  Divider()
  if Cloud.enabled,c.saveFolder==nil{
@@ -807,7 +823,7 @@ struct Home:View {
  }
  Button("Show in Finder"){NSWorkspace.shared.activateFileViewerSelecting([c.file])}
  Button("Visit source"){if let u=URL(string:c.source){NSWorkspace.shared.open(u)}}
- let batch=inspector==nil && picked.contains(c.id) ? selected:[c]
+ let batch=group
  Button(batch.count>1 ? "Remove \(batch.count) items…":"Remove item…"){confirmRemoval(batch)}
 
  }

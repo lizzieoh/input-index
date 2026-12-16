@@ -1,0 +1,1 @@
+I downloaded Input-Index-Mac-and-Chrome.zip. Find it in Downloads, unzip it, and follow INSTALL.md to install Input Index on my Mac with a Desktop shortcut and in my Chrome profile. Open the app, load the extension, and verify that Chrome says Connected. Leave security approvals to me.

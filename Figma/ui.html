@@ -1,10 +1,10 @@
 <style>body{margin:18px;font:13px/1.45 Inter,system-ui;color:#232331}input,button{width:100%;box-sizing:border-box;padding:10px;border:1px solid #ddd;border-radius:8px;margin-top:8px}button{background:#5543d8;color:white;border:none;cursor:pointer}p{font-size:12px}</style>
 <b>Input Index</b><br>Paste the code from Input Index to receive queued saves on this page.
 <input placeholder="Pairing code" type="password"><button>Start receiving</button>
-<button id="test">Test connection</button><p>Close this plugin to stop.</p>
+<button id="retry" hidden>Retry unavailable files</button><button id="test">Test connection</button><p>Close this plugin to stop.</p>
 <script>
 const $=s=>document.querySelector(s)
-let key='',count=0,posters=0
+let key='',count=0,posters=0,job=''
 async function request(path){
  const resp=await fetch('http://localhost:49382/'+path,{method:'POST',headers:{'X-Clippings':key}})
  const m=await resp.json()
@@ -15,18 +15,27 @@ function fail(e){$('p').textContent=e.message||String(e);$('button').disabled=fa
 async function poll(){
  try{
   const item=await request('next')
-  $('p').textContent='Connected · '+count+' added · '+posters+' video stills'
+  $('#retry').hidden=!item.paused
+  job=item.job||item.id||''
+  $('p').textContent='Connected · '+count+' added · '+posters+' video stills'+(item.paused?' · '+item.paused+' paused':'')
   if(item.id)parent.postMessage({pluginMessage:item},'*')
-  else setTimeout(poll,1600)
+  else setTimeout(poll,item.skipped?100:1600)
  }catch(e){fail(e)}
 }
 onmessage=async e=>{
  const m=e.data.pluginMessage
  if(!m)return
- if(m.error)return fail(m.error)
- try{await request('ack/'+m.id);count++;if(m.poster)posters++;poll()}catch(e){fail(e)}
+ if(m.error){
+  if(!m.pause||!job)return fail(m.error)
+  try{await request('pause/'+job);poll()}catch(error){fail(error)}
+  return
+ }
+ try{await request('ack/'+job);count++;if(m.poster)posters++;poll()}catch(e){fail(e)}
 }
 $('button').onclick=()=>{key=$('input').value.trim();$('button').disabled=true;poll()}
+$('#retry').onclick=async()=>{
+ try{await request('retry');$('#retry').hidden=true}catch(e){fail(e)}
+}
 $('#test').onclick=async()=>{
  if($('button').disabled)return
  key=$('input').value.trim()

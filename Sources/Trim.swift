@@ -32,6 +32,7 @@ private struct Viewer:NSViewRepresentable {
 }
 struct Trim:View {
  let clip:Clip
+ var matchFrame:Int=0
  @Environment(\.dismiss) var dismiss
  @LocalState private var player=AVPlayer()
  @LocalState private var duration=0.0
@@ -133,6 +134,7 @@ struct Trim:View {
    guard let d=try? await asset.load(.duration).seconds,d.isFinite,d>=0.1,(try? await asset.load(.isPlayable))==true else{message="This video can’t be previewed on this Mac.";return}
    player.replaceCurrentItem(with:AVPlayerItem(asset:asset))
    b=d;duration=d
+   if matchFrame>0{seek(d*Double(matchFrame)/6)}
    let gen=AVAssetImageGenerator(asset:asset)
    gen.appliesPreferredTrackTransform=true;gen.maximumSize=CGSize(width:220,height:150)
    for i in 0..<12{

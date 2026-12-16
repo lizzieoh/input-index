@@ -6,6 +6,7 @@ struct CanvasPanel: View {
     let clips: [Clip]
     let dragged: [Clip]
     let focus: () -> Void
+    let importFiles: ([NSItemProvider]) -> Bool
     let showOriginal: (String) -> Void
     @LocalState private var selection = Set<String>()
     @LocalState private var zoom: CGFloat = 1
@@ -60,15 +61,24 @@ struct CanvasPanel: View {
 
     private func copyFiles() {
         guard !board.layout.pieces.isEmpty else { return }
-        let urls = snapshot(selected: !selection.isEmpty).map { $0.clip.file as NSURL }
-        guard urls.count == (selection.isEmpty ? board.layout.pieces.count : selection.count), urls.allSatisfy({ FileManager.default.fileExists(atPath:$0.path ?? "") }) else {
-            error = "An original is missing. Check your local library or Dropbox."
+        let files=snapshot(selected: !selection.isEmpty).map { $0.clip }
+        guard files.count == (selection.isEmpty ? board.layout.pieces.count : selection.count) else {
+            error="One of the references is missing."
             return
         }
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        if pb.writeObjects(urls) { flash(urls.count == 1 ? "Copied 1 file" : "Copied \(urls.count) files") }
-        else { error = "Couldn’t copy the files." }
+        let change=NSPasteboard.general.changeCount
+        progress="Preparing originals…"
+        Task {
+            defer { progress="" }
+            do{
+                try await prepareOriginals(files)
+                let pb=NSPasteboard.general
+                guard change==pb.changeCount else{error="Clipboard changed. Copy again to replace it.";return}
+                pb.clearContents()
+                guard pb.writeObjects(files.map{$0.file as NSURL}) else{error="Couldn’t copy the files.";return}
+                flash(files.count==1 ? "Copied 1 original":"Copied \(files.count) originals")
+            }catch{self.error=error.localizedDescription}
+        }
     }
 
     private func render(save: Bool, selected: Bool = false) {
@@ -91,7 +101,8 @@ struct CanvasPanel: View {
             destination = url
         }
         let canvasSize = size, snapshot = content, output = destination
-        progress = "Rendering…"
+        let change=NSPasteboard.general.changeCount
+        progress = "Loading originals and rendering…"
         Task {
             defer { progress = "" }
             do {
@@ -103,6 +114,7 @@ struct CanvasPanel: View {
                 if output != nil { flash("PNG exported") }
                 else {
                     let pb = NSPasteboard.general
+                    guard pb.changeCount==change else{throw LibraryError("Clipboard changed. Copy again to replace it.")}
                     pb.clearContents()
                     guard pb.setData(data,forType:.png) else { error = "Couldn’t copy the canvas."; return }
                     flash(selected ? "Selection copied":"Canvas copied")
@@ -186,8 +198,8 @@ struct CanvasPanel: View {
                 }
                 .overlay { if dropTarget { Rectangle().strokeBorder(.blue,lineWidth:2) } }
         }
-        .onDrop(of:[UTType.fileURL],isTargeted:$dropTarget) { _ in
-            guard !dragged.isEmpty else { return false }
+        .onDrop(of:[UTType.fileURL],isTargeted:$dropTarget) { providers in
+            guard !dragged.isEmpty else { return importFiles(providers) }
             board.collect(dragged)
             focus()
             return true
@@ -205,13 +217,13 @@ struct CanvasPanel: View {
             HStack(spacing:12) {
                 Menu {
                     if !selection.isEmpty {
-                        Button("Copy selection") { render(save:false,selected:true) }
-                        Button("Copy selected files",action:copyFiles)
+                        Button("Copy selection as PNG") { render(save:false,selected:true) }
+                        Button("Copy original files",action:copyFiles)
                         Button("Export selection as PNG…") { render(save:true,selected:true) }
                         Divider()
                     }
-                    Button("Copy canvas") { render(save:false) }
-                    if selection.isEmpty { Button("Copy files",action:copyFiles) }
+                    Button("Copy canvas as PNG") { render(save:false) }
+                    if selection.isEmpty { Button("Copy original files",action:copyFiles) }
                 } label: {
                     HStack(spacing:4) {
                         Text("Copy")
