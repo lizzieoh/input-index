@@ -4,9 +4,14 @@ A Mac library for visual references. Collect images and videos from Chrome, find
 
 [Download Input Index 1.0.2 for Mac + Chrome](https://github.com/lizzieoh/input-index/releases/download/v1.0.2/Input-Index-Mac-and-Chrome.zip) · [Release notes](https://github.com/lizzieoh/input-index/releases/tag/v1.0.2) · [SHA-256](https://github.com/lizzieoh/input-index/releases/download/v1.0.2/Input-Index-Mac-and-Chrome.zip.sha256)
 
-![Input Index library with fashion portraits, sports photography, and posters alongside saved searches for motion, portrait, print, and sport](docs/screenshots/library.webp)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/library.webp">
+  <img src="docs/screenshots/input-index.gif" alt="Input Index zooms the gallery, finds people in motion, tags four references, arranges them on the canvas and sends the originals to a fal Agent draft and a Figma frame.">
+</picture>
 
-*The screenshots use 16 images generated with Nano Banana 3 on fal. New libraries start empty.*
+[Zoom](docs/screenshots/zoom.gif) · [LLM search](docs/screenshots/search.gif) · [Tag](docs/screenshots/tags.gif) · [Canvas](docs/screenshots/canvas.gif) · [fal Agent](docs/screenshots/fal-agent.gif) · [Figma](docs/screenshots/figma.gif)
+
+*The demo uses 16 images generated with Nano Banana 3 on fal. New libraries start empty.*
 
 ## Install the Mac and Chrome preview
 
@@ -40,11 +45,15 @@ The bookmark works without Developer mode.
 
 ## Build a reference board
 
+In the demo, the Mac’s on-device language model expands **people in motion** to include **dynamic**, **energetic** and **active**. Click the bookmark to save a search in the sidebar. Select several images and click the tag icon to label them together.
+
 Select images and press **C** to collect them on the canvas. Drag a corner to resize a reference or use the handle above it to rotate it.
 
-![A five-image board beside the library with a runner selected for resizing, a sprint poster, a portrait, a shoe in ice, and a street photograph](docs/screenshots/canvas.webp)
+![The dark Input Index library beside a white canvas with two action photographs and two posters. The runner poster is selected and rotated.](docs/screenshots/canvas.webp)
 
 Choose **Copy → Copy canvas as PNG** to paste the board into fal Agent. Choose **Copy → Copy original files** to paste individual references, or **Export** to save the whole board as a PNG.
+
+To send the originals directly from the library, select them and click the **fal** logo. Press **⌘V** in the fal Agent prompt to attach them individually. For Figma, start the [paired plugin](CONNECTING.md#pair-figma) in the destination file and click the **Figma** logo in Input Index.
 
 ## Storage and privacy
 
