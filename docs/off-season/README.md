@@ -7,8 +7,10 @@
 ## Try a bulk save
 
 1. Open this collection in Chrome with the [Input Index extension](../../README.md#by-hand) installed.
-2. Click **Save to Input Index** in Chrome’s extensions menu. Choose **Smart** and check that the 30 references are selected.
+2. Click **Save to Input Index** in Chrome’s extensions menu. Review the **Smart** selection. If GitHub’s cat icon is selected, click it once to deselect it. Keep the 30 references.
 3. Click **Save full size** once. Leave the popup open to see progress, or check **Import activity** in the Mac app.
+
+[Watch the bulk download](../../README.md#download-a-collection)
 
 The previews are 300 pixels on the long edge. Each one links to its full JPEG. Click any preview to open that file directly.
 

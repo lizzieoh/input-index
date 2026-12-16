@@ -9,10 +9,11 @@ A Mac library for visual references. Collect images and videos from Chrome, find
   <img src="docs/screenshots/input-index.gif" alt="Input Index zooms the gallery, finds people in motion, tags four references, arranges them on the canvas and sends the originals to a fal Agent draft and a Figma frame.">
 </picture>
 
+[Bulk download](docs/screenshots/bulk.gif) · [Try Off Season](https://github.com/lizzieoh/input-index/tree/main/docs/off-season#off-season)<br>
 [Zoom](docs/screenshots/zoom.gif) · [LLM search](docs/screenshots/search.gif) · [Tag](docs/screenshots/tags.gif) · [Canvas](docs/screenshots/canvas.gif)<br>
 [Paste into fal Agent](docs/screenshots/fal-agent.gif) · [Send to Figma](docs/screenshots/figma.gif)
 
-*The demo uses 16 images generated with Nano Banana 3 on fal. New libraries start empty.*
+*The library demo uses 16 images. Off Season adds 30 more. All were generated with Nano Banana 3 on fal. New libraries start empty.*
 
 ## Install the Mac and Chrome preview
 
@@ -35,6 +36,17 @@ Read the [connection guide](CONNECTING.md) for Figma, fal Agent and Chrome setup
 ## Collect from Chrome
 
 Right-click an image and choose **Save full size to Input Index**, or open the extension to select several items. Check **Import activity** in the app for results. The original must be accessible from the source site.
+
+### Download a collection
+
+Open [Off Season](https://github.com/lizzieoh/input-index/tree/main/docs/off-season#off-season) in Chrome. Choose **Save to Input Index** from the extensions menu. Review the **Smart** selection, deselect any site icons and click **Save full size · 30**.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/bulk.webp">
+  <img src="docs/screenshots/bulk.gif" alt="The Chrome extension scans Off Season. After a site icon is deselected, Input Index downloads 30 full-size images and displays all 30 in the Mac library.">
+</picture>
+
+The previews are 300 pixels on the long edge. In this test all 30 saved files matched the original JPEGs byte for byte. The recording speeds up the download.
 
 To repeat the connection check, open **Details → Extension options** in Chrome. If you move the app, choose **Connect Chrome extension** in Input Index settings, then check again.
 

@@ -17,6 +17,12 @@ For separate downloads, follow these steps.
 3. In Input Index settings, click **Connect Chrome extension**. This registers the bundled native host with the extension ID. Repeat after moving the app.
 4. Use the extension or right-click an image. **Queued** means the app has received the request. Check **Import activity** for final results.
 
+### If Chrome says “Native host has exited”
+
+macOS can block Chrome from starting the bridge inside a protected folder such as Documents. Keep the app in `~/Applications`, open that copy, then choose **Connect Chrome extension** in its settings. Open the extension’s options in Chrome and click **Check again**. The page should say **Connected**.
+
+If Chrome for Testing shows **Keychain Not Found**, click **Cancel**. The Input Index connection check does not require a keychain reset.
+
 ## Pair Figma
 
 1. Choose **Figma plugin…** in Input Index to reveal the bundled manifest. In Figma Desktop, import that manifest as a development plugin once.
