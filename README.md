@@ -2,9 +2,13 @@
 
 A Mac library for visual references. Collect images and videos from Chrome, find them by subject or mood, and arrange them on a canvas. Copy a still, a board or a trimmed clip into fal Agent, or send references to Figma.
 
-## Install the Mac and Chrome preview
-
 [Download Input Index 1.0.2 for Mac + Chrome](https://github.com/lizzieoh/input-index/releases/download/v1.0.2/Input-Index-Mac-and-Chrome.zip) · [Release notes](https://github.com/lizzieoh/input-index/releases/tag/v1.0.2) · [SHA-256](https://github.com/lizzieoh/input-index/releases/download/v1.0.2/Input-Index-Mac-and-Chrome.zip.sha256)
+
+![Input Index library with fashion portraits, sports photography, and posters alongside saved searches for motion, portrait, print, and sport](docs/screenshots/library.webp)
+
+*The screenshots use 16 images generated with Nano Banana 3 on fal. New libraries start empty.*
+
+## Install the Mac and Chrome preview
 
 Requires Apple silicon and macOS 26 or later. The ZIP includes the Mac app, local search models, media tools and Chrome extension. This preview is ad hoc signed and has no Apple notarization. macOS may block launch. Only approve software you trust.
 
@@ -33,6 +37,14 @@ To repeat the connection check, open **Details → Extension options** in Chrome
 In Input Index settings choose **Add browser bookmark**. Drag **Open in Input Index** to Chrome’s bookmarks bar. Click it on a page, approve opening the app, review the URL, then choose **Browse** and **Scan page**. This sends the address only. Login sessions stay in Chrome. If the page blocks the bookmark, paste its URL into the app.
 
 The bookmark works without Developer mode.
+
+## Build a reference board
+
+Select images and press **C** to collect them on the canvas. Drag a corner to resize a reference or use the handle above it to rotate it.
+
+![A five-image board beside the library with a runner selected for resizing, a sprint poster, a portrait, a shoe in ice, and a street photograph](docs/screenshots/canvas.webp)
+
+Choose **Copy → Copy canvas as PNG** to paste the board into fal Agent. Choose **Copy → Copy original files** to paste individual references, or **Export** to save the whole board as a PNG.
 
 ## Storage and privacy
 
