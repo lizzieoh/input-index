@@ -9,7 +9,8 @@ A Mac library for visual references. Collect images and videos from Chrome, find
   <img src="docs/screenshots/input-index.gif" alt="Input Index zooms the gallery, finds people in motion, tags four references, arranges them on the canvas and sends the originals to a fal Agent draft and a Figma frame.">
 </picture>
 
-[Zoom](docs/screenshots/zoom.gif) · [LLM search](docs/screenshots/search.gif) · [Tag](docs/screenshots/tags.gif) · [Canvas](docs/screenshots/canvas.gif) · [fal Agent](docs/screenshots/fal-agent.gif) · [Figma](docs/screenshots/figma.gif)
+[Zoom](docs/screenshots/zoom.gif) · [LLM search](docs/screenshots/search.gif) · [Tag](docs/screenshots/tags.gif) · [Canvas](docs/screenshots/canvas.gif)<br>
+[Paste into fal Agent](docs/screenshots/fal-agent.gif) · [Send to Figma](docs/screenshots/figma.gif)
 
 *The demo uses 16 images generated with Nano Banana 3 on fal. New libraries start empty.*
 
