@@ -21,12 +21,6 @@ struct CanvasPanel: View {
         return Dictionary(clips.lazy.filter { ids.contains($0.id) }.map { ($0.id,$0) },uniquingKeysWith:{ a,_ in a })
     }
 
-    private func snapshot(selected: Bool) -> [(clip:Clip, frame:CGRect, rotation:CGFloat, cutout:Bool)] {
-        let byID = lookup
-        let pieces = board.layout.pieces.filter { !selected || selection.contains($0.id) }
-        return pieces.compactMap { piece in byID[piece.id].map { ($0,piece.frame,piece.rotation,piece.cutout) } }
-    }
-
     private func setBackgroundRemoved(_ ids:Set<String>, _ enabled:Bool) {
         guard !working else { return }
         if !enabled { board.setCutout(ids,enabled:false); return }
@@ -61,7 +55,9 @@ struct CanvasPanel: View {
 
     private func copyFiles() {
         guard !board.layout.pieces.isEmpty else { return }
-        let files=snapshot(selected: !selection.isEmpty).map { $0.clip }
+        let byID = lookup
+        let files = board.layout.pieces.filter { selection.isEmpty || selection.contains($0.id) }
+            .compactMap { byID[$0.id] }
         guard files.count == (selection.isEmpty ? board.layout.pieces.count : selection.count) else {
             error="One of the references is missing."
             return
@@ -82,16 +78,8 @@ struct CanvasPanel: View {
     }
 
     private func render(save: Bool, selected: Bool = false) {
-        guard !working else { return }
-        var size = board.layout.size
-        var content = snapshot(selected:selected)
-        guard !content.isEmpty else { return }
-        guard content.count == (selected ? selection.count : board.layout.pieces.count) else { error = "Missing reference on canvas."; return }
-        if selected {
-            let box = BoardTransform.bounds(board.layout.pieces.filter { selection.contains($0.id) })
-            size = box.size
-            content = content.map { ($0.clip,$0.frame.offsetBy(dx:-box.minX,dy:-box.minY),$0.rotation,$0.cutout) }
-        }
+        guard !working, !board.layout.pieces.isEmpty else { return }
+        let layout = board.layout, references = clips, ids = selected ? selection : nil
         var destination:URL?
         if save {
             let panel = NSSavePanel()
@@ -100,23 +88,20 @@ struct CanvasPanel: View {
             guard panel.runModal() == .OK, let url = panel.url else { return }
             destination = url
         }
-        let canvasSize = size, snapshot = content, output = destination
+        let output = destination
         let change=NSPasteboard.general.changeCount
         progress = "Loading originals and rendering…"
         Task {
             defer { progress = "" }
             do {
-                let data = try await Task.detached(priority:.userInitiated) {
-                    let png = try CanvasExport.png(snapshot,size:canvasSize,transparent:selected)
-                    if let output { try png.write(to:output,options:.atomic) }
-                    return png
-                }.value
-                if output != nil { flash("PNG exported") }
-                else {
-                    let pb = NSPasteboard.general
-                    guard pb.changeCount==change else{throw LibraryError("Clipboard changed. Copy again to replace it.")}
-                    pb.clearContents()
-                    guard pb.setData(data,forType:.png) else { error = "Couldn’t copy the canvas."; return }
+                if let output {
+                    try await Task.detached(priority:.userInitiated) {
+                        try layout.png(clips:references,selection:ids).write(to:output,options:.atomic)
+                    }.value
+                    flash("PNG exported")
+                } else {
+                    try await ReferenceCopy.canvas(layout, references, selection: ids)
+                        .write(to: .general, ifUnchanged: change)
                     flash(selected ? "Selection copied":"Canvas copied")
                 }
             } catch { self.error = error.localizedDescription }

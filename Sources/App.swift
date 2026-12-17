@@ -276,6 +276,38 @@ struct Home:View {
   board.collect(selected)
   clear()
  }
+ @LocalState private var copying=false
+ private var canCopy:Bool{!copying && (!picked.isEmpty || !board.layout.pieces.isEmpty)}
+ private func copyReferences(){
+  guard canCopy else{return}
+  let count=picked.count
+  let action:ReferenceCopy
+  if count==0{
+   action = .canvas(board.layout,lib.clips)
+  }else{
+   let clips=selected
+   guard clips.count==count else{feedback("Selection changed. Copy again.");return}
+   action = .originals(clips)
+  }
+  let change=NSPasteboard.general.changeCount
+  copying=true
+  Task { @MainActor in
+   defer{copying=false}
+   do{
+    try await action.write(to:.general,ifUnchanged:change)
+    feedback(count==0 ? "Canvas copied":(count==1 ? "Copied":"Copied \(count) files"))
+   }catch{feedback(error.localizedDescription)}
+  }
+ }
+ private var copyButton:some View{
+  let title=picked.isEmpty ? "Copy canvas as PNG":"Copy selection"
+  return Button(action:copyReferences){
+   ZStack{
+    if copying{ProgressView().controlSize(.small)}
+    else{Image(systemName:"doc.on.doc").frame(width:20,height:20)}
+   }.frame(width:36,height:36).contentShape(Rectangle())
+  }.disabled(!canCopy).accessibilityLabel(Text(copying ? "Copying":title)).help(Text(title))
+ }
  @LocalState private var gridRevealID:String?
  private func showOriginal(_ id:String){
   guard lib.clips.contains(where:{$0.id == id}) else{feedback("Original missing from library");return}
@@ -311,7 +343,7 @@ struct Home:View {
  }
  private func controls(_ available: CGFloat)->some View{
   let narrow = available < 530
-  let hideSliders = available < (searching ? 680:470)
+  let hideSliders = available < (searching ? 720:510)
   return HStack(spacing:narrow ? 8:12){
    Button{sidebar.toggle()}label:{Image(systemName:"sidebar.left")}.help("Toggle sidebar").keyboardShortcut("s",modifiers:[.command,.control])
    if !sidebar && (!narrow || !searching){Menu{
@@ -344,14 +376,17 @@ struct Home:View {
      Button{gridFocused=false;panel="search"}label:{Image(systemName:"magnifyingglass")}.help("Search").keyboardShortcut("f",modifiers:.command)
     }
     if !narrow || !searching { Button{panel=panel=="import" ? "":"import"}label:{Image(systemName:"plus")}.help("Add links or scan a page") }
-    Button{panel="settings"}label:{Image(systemName:"slider.horizontal.3")}.help("View and destinations")
+    HStack(spacing:4){
+     Button{panel="settings"}label:{Image(systemName:"slider.horizontal.3")}.help("View and destinations")
      .popover(isPresented:Binding(get:{panel=="settings"},set:{if !$0{panel=""}})){
       VStack(alignment:.leading,spacing:0){
        if hideSliders{HStack(spacing:14){gridSliders}.buttonStyle(.plain).padding([.top,.horizontal],18)}
        settings
       }
      }
-    if !board.isOpen{canvasToggle}
+     copyButton
+     if !board.isOpen{canvasToggle}
+    }
    }else{
     Spacer()
     Button("Back"){lib.web.goBack()}
@@ -760,6 +795,7 @@ struct Home:View {
    }
    .focusable().focusEffectDisabled().focused($gridFocused)
    .onKeyPress(keys:["c"]){p in
+    if p.modifiers == .command,canCopy{copyReferences();return .handled}
     guard p.modifiers.isEmpty,!picked.isEmpty else{return .ignored}
     collectSelection();return .handled
    }
